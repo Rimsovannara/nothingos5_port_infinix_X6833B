@@ -146,6 +146,14 @@ def patch_props(work_dir: Path, stats: dict, *, performance_build: bool = True) 
         "ro.control_privapp_permissions": "log",
         "ro.vndk.version": "31",
         "ro.product.vndk.version": "31",
+        # Nothing OS 5.0 (Pacman C5.0) is 64-bit-only (no 32-bit linker or init.zygote64_32.rc).
+        # Lock global ABI list + zygote64 before /vendor/build.prop is parsed so init neither
+        # inherits armeabi-v7a (which triggers boringssl_self_test32_vendor -> ENOENT) nor
+        # ro.zygote=zygote64_32 (whose init.zygote64_32.rc does not exist on Pacman).
+        "ro.product.cpu.abilist": "arm64-v8a",
+        "ro.product.cpu.abilist32": "",
+        "ro.product.cpu.abilist64": "arm64-v8a",
+        "ro.zygote": "zygote64",
         "ro.vendor.transsion.backlight_hal.optimization": "1",
         # Mali-G57 MC2 native Skia Vulkan HWUI + SkiaGL RenderEngine with single-pass Kawase blur
         "ro.hwui.use_vulkan": "true",
@@ -213,6 +221,10 @@ def patch_props(work_dir: Path, stats: dict, *, performance_build: bool = True) 
         "ro.product.product.device": "Infinix-X6833B",
         "ro.product.product.model": "Infinix NOTE 30",
         "ro.sf.lcd_density": "460",
+        # Priority #1 in init's property_initialize_ro_cpu_abilist() (product > odm > vendor > system)
+        "ro.product.product.cpu.abilist": "arm64-v8a",
+        "ro.product.product.cpu.abilist32": "",
+        "ro.product.product.cpu.abilist64": "arm64-v8a",
     }
     for k, v in sys_updates.items():
         if k.startswith((
@@ -243,7 +255,7 @@ def patch_kernel510_init_shims(work_dir: Path, repo_dir: Path, stats: dict) -> N
     for base in (work_dir / "system" / "system" / "etc" / "init", work_dir / "system_ext" / "etc" / "init"):
         if base.exists():
             for p in sorted(base.glob("*.rc")):
-                if "bpf" in p.name.lower() or p.name == "apexd.rc":
+                if "bpf" in p.name.lower() or p.name in ("apexd.rc", "netd.rc"):
                     rc_candidates.append(p)
 
     patched_rcs: list[str] = []
@@ -268,15 +280,6 @@ def patch_kernel510_init_shims(work_dir: Path, repo_dir: Path, stats: dict) -> N
     if rc_src.exists() and init_dir.exists():
         shutil.copy2(rc_src, init_dir / "init.x6833b_nothingos5.rc")
         patched_rcs.append("system/system/etc/init/init.x6833b_nothingos5.rc(added)")
-
-    # /product/etc/init is parsed AFTER /vendor/etc/init so `override` replaces vendor's
-    # 32-bit boringssl_self_test32_vendor (which fails ENOENT on 64-bit-only Nothing OS 5.0).
-    prod_init_dir = work_dir / "product" / "etc" / "init"
-    ov_src = repo_dir / "patches" / "init.x6833b_nothingos5_override.rc"
-    if ov_src.exists() and (work_dir / "product").exists():
-        prod_init_dir.mkdir(parents=True, exist_ok=True)
-        shutil.copy2(ov_src, prod_init_dir / "init.x6833b_nothingos5_override.rc")
-        patched_rcs.append("product/etc/init/init.x6833b_nothingos5_override.rc(added)")
 
     log(f"Applied Linux 5.10 init shims: {patched_rcs}")
     stats["patched_init_rcs"] = patched_rcs

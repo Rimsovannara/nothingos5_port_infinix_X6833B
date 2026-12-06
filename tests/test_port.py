@@ -28,7 +28,15 @@ class NothingOS5PortTests(unittest.TestCase):
     def test_props_and_vintf(self) -> None:
         stats: dict = {}
         port.patch_props(self.work, stats, performance_build=True)
+        sys_txt = (self.work / "system" / "system" / "build.prop").read_text(encoding="utf-8")
+        self.assertIn("ro.product.cpu.abilist=arm64-v8a", sys_txt)
+        self.assertIn("ro.product.cpu.abilist32=\n", sys_txt)
+        self.assertIn("ro.product.cpu.abilist64=arm64-v8a", sys_txt)
+        self.assertIn("ro.zygote=zygote64", sys_txt)
         prod_txt = (self.work / "product" / "etc" / "build.prop").read_text(encoding="utf-8")
+        self.assertIn("ro.product.product.cpu.abilist=arm64-v8a", prod_txt)
+        self.assertIn("ro.product.product.cpu.abilist32=\n", prod_txt)
+        self.assertIn("ro.product.product.cpu.abilist64=arm64-v8a", prod_txt)
         self.assertIn("ro.hwui.use_vulkan=true", prod_txt)
         self.assertIn("debug.hwui.renderer=skiavk", prod_txt)
         self.assertIn("debug.renderengine.blur_algorithm=kawase", prod_txt)
@@ -44,15 +52,16 @@ class NothingOS5PortTests(unittest.TestCase):
             "service netbpfload /system/bin/netbpfload\n    critical\n    reboot_on_failure reboot\n    wait_for_prop bpf.progs_loaded 1\n",
             encoding="utf-8",
         )
+        (self.work / "system" / "system" / "etc" / "init" / "netd.rc").write_text(
+            "service netd1shot /system/bin/netd oneshot\n    reboot_on_failure reboot,netd1shot-fail\n",
+            encoding="utf-8",
+        )
         port.patch_kernel510_init_shims(self.work, REPO_DIR, stats)
         self.assertTrue((self.work / "system" / "system" / "etc" / "init" / "init.x6833b_nothingos5.rc").exists())
-        ov_rc = self.work / "product" / "etc" / "init" / "init.x6833b_nothingos5_override.rc"
-        self.assertTrue(ov_rc.exists())
-        self.assertNotIn(b"\r\n", ov_rc.read_bytes())
-        self.assertIn("service boringssl_self_test32_vendor /vendor/bin/boringssl_self_test64", ov_rc.read_text())
-        self.assertIn("override", ov_rc.read_text())
         bpf_txt = (self.work / "system" / "system" / "etc" / "init" / "netbpfload.rc").read_text()
         self.assertIn("setprop bpf.progs_loaded 1", bpf_txt)
+        netd_txt = (self.work / "system" / "system" / "etc" / "init" / "netd.rc").read_text()
+        self.assertNotIn("reboot_on_failure reboot,netd1shot-fail", netd_txt)
 
         rc_bytes = (REPO_DIR / "patches" / "init.x6833b_nothingos5.rc").read_bytes()
         self.assertNotIn(b"\r\n", rc_bytes)
