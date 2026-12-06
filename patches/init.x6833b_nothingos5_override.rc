@@ -1,0 +1,10 @@
+# Override X6833B vendor's 32-bit boringssl_self_test32_vendor on 64-bit-only Nothing OS 5.0.
+# /product/etc/init/*.rc is parsed AFTER /vendor/etc/init/*.rc by Android init, so `override`
+# cleanly replaces boringssl_self_test32_vendor without modifying /vendor. Using the stock
+# 64-bit /vendor/bin/boringssl_self_test64 preserves exact vendor SELinux domain transitions
+# while avoiding ENOENT from missing 32-bit /system/bin/linker and omits reboot_on_failure.
+
+service boringssl_self_test32_vendor /vendor/bin/boringssl_self_test64
+    override
+    setenv BORINGSSL_SELF_TEST_CREATE_FLAG true
+    stdio_to_kmsg

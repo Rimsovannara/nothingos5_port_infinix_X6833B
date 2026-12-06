@@ -269,6 +269,15 @@ def patch_kernel510_init_shims(work_dir: Path, repo_dir: Path, stats: dict) -> N
         shutil.copy2(rc_src, init_dir / "init.x6833b_nothingos5.rc")
         patched_rcs.append("system/system/etc/init/init.x6833b_nothingos5.rc(added)")
 
+    # /product/etc/init is parsed AFTER /vendor/etc/init so `override` replaces vendor's
+    # 32-bit boringssl_self_test32_vendor (which fails ENOENT on 64-bit-only Nothing OS 5.0).
+    prod_init_dir = work_dir / "product" / "etc" / "init"
+    ov_src = repo_dir / "patches" / "init.x6833b_nothingos5_override.rc"
+    if ov_src.exists() and (work_dir / "product").exists():
+        prod_init_dir.mkdir(parents=True, exist_ok=True)
+        shutil.copy2(ov_src, prod_init_dir / "init.x6833b_nothingos5_override.rc")
+        patched_rcs.append("product/etc/init/init.x6833b_nothingos5_override.rc(added)")
+
     log(f"Applied Linux 5.10 init shims: {patched_rcs}")
     stats["patched_init_rcs"] = patched_rcs
 

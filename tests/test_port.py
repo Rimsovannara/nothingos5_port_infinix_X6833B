@@ -46,6 +46,11 @@ class NothingOS5PortTests(unittest.TestCase):
         )
         port.patch_kernel510_init_shims(self.work, REPO_DIR, stats)
         self.assertTrue((self.work / "system" / "system" / "etc" / "init" / "init.x6833b_nothingos5.rc").exists())
+        ov_rc = self.work / "product" / "etc" / "init" / "init.x6833b_nothingos5_override.rc"
+        self.assertTrue(ov_rc.exists())
+        self.assertNotIn(b"\r\n", ov_rc.read_bytes())
+        self.assertIn("service boringssl_self_test32_vendor /vendor/bin/boringssl_self_test64", ov_rc.read_text())
+        self.assertIn("override", ov_rc.read_text())
         bpf_txt = (self.work / "system" / "system" / "etc" / "init" / "netbpfload.rc").read_text()
         self.assertIn("setprop bpf.progs_loaded 1", bpf_txt)
 
