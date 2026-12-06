@@ -54,6 +54,24 @@ class NothingOS5PortTests(unittest.TestCase):
         self.assertIn(b"write /sys/block/sda/queue/scheduler none", rc_bytes)
         self.assertNotIn(b"latch_unsignaled 1", rc_bytes)
 
+    def test_selinux_genfscon_dedup_and_fc_escape(self) -> None:
+        cil = self.work / "system_ext" / "etc" / "selinux" / "system_ext_sepolicy.cil"
+        cil.parent.mkdir(parents=True)
+        cil.write_text(
+            '(genfscon proc "/ftxxxx-debug" (u object_r proc_ft_debug ((s0) (s0))))\n'
+            '(genfscon proc "/sys/vm/swappiness" (u object_r proc_swappiness ((s0) (s0))))\n'
+            '(genfscon proc "/nt_taskinfo" (u object_r proc_meminfo ((s0) (s0))))\n',
+            encoding="utf-8",
+        )
+        stats: dict = {}
+        port.patch_selinux_genfscon_conflicts(self.work, REPO_DIR, stats)
+        out = cil.read_text(encoding="utf-8")
+        self.assertNotIn("/ftxxxx-debug", out)
+        self.assertNotIn("/sys/vm/swappiness", out)
+        self.assertIn("/nt_taskinfo", out)
+        self.assertEqual(len(stats["selinux_genfscon_conflicts_removed"]), 2)
+        self.assertEqual(port.escape_fc_path("priv-app/Foo.apk"), "priv-app/Foo\\.apk")
+
 
 if __name__ == "__main__":
     unittest.main()

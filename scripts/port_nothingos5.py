@@ -350,8 +350,69 @@ def install_x6833b_overlays(work_dir: Path, repo_dir: Path, build_tools_dir: Pat
     stats["x6833b_overlays"] = [apk.name]
 
 
+_ERE_SPECIAL = re.compile(r"([.\\+*?\[\]^$(){}|])")
+_GENFSCON_RX = re.compile(r'^\s*\(genfscon\s+(\S+)\s+"?([^\s"]+)"?\s+')
+
+
+def escape_fc_path(path: str) -> str:
+    """Escape only POSIX ERE metacharacters for file_contexts (never '-' or '/')."""
+    return _ERE_SPECIAL.sub(r"\\\1", path)
+
+
 def unescape_fc_path(pat: str) -> str:
     return re.sub(r"\\(.)", r"\1", pat)
+
+
+def patch_selinux_genfscon_conflicts(work_dir: Path, repo_dir: Path, stats: dict) -> None:
+    """Remove genfscon rules from system/system_ext/product CILs that collide with X6833B's vendor_sepolicy.cil.
+
+    On X6833B (stock Android 12 vendor), init invokes /system/bin/secilc to compile platform +
+    system_ext + product + vendor CILs. Duplicate (genfscon <fs> <path> ...) rules (such as
+    /proc/ftxxxx-debug and /proc/sys/vm/swappiness in Pacman's system_ext_sepolicy.cil) cause
+    secilc exit 255 -> InitFatalReboot at 3.4s.
+    """
+    vendor_table = repo_dir / "config" / "x6833b_vendor_genfscon.txt"
+    if not vendor_table.exists():
+        log(f"WARN: {vendor_table} not found; skipping genfscon conflict cleanup")
+        return
+
+    vendor_keys: set[tuple[str, str]] = set()
+    for ln in load_lines(vendor_table):
+        s = ln.strip()
+        if not s or s.startswith("#"):
+            continue
+        parts = s.split(None, 1)
+        if len(parts) == 2:
+            vendor_keys.add((parts[0], parts[1]))
+
+    cil_candidates = [
+        work_dir / "system_ext" / "etc" / "selinux" / "system_ext_sepolicy.cil",
+        work_dir / "product" / "etc" / "selinux" / "product_sepolicy.cil",
+        work_dir / "system" / "system" / "etc" / "selinux" / "plat_sepolicy.cil",
+    ]
+    plat_selinux_dir = work_dir / "system" / "system" / "etc" / "selinux"
+    if plat_selinux_dir.exists():
+        cil_candidates.extend(sorted(plat_selinux_dir.glob("plat_sepolicy_genfs_*.cil")))
+
+    removed_entries: list[str] = []
+    for cil in cil_candidates:
+        if not cil.exists():
+            continue
+        lines = load_lines(cil)
+        kept: list[str] = []
+        file_removed = 0
+        for ln in lines:
+            m = _GENFSCON_RX.match(ln)
+            if m and (m.group(1), m.group(2)) in vendor_keys:
+                removed_entries.append(f"{cil.relative_to(work_dir).as_posix()}:{m.group(1)}:{m.group(2)}")
+                file_removed += 1
+                continue
+            kept.append(ln)
+        if file_removed:
+            write_lines(cil, kept)
+            log(f"Stripped {file_removed} vendor-conflicting genfscon rule(s) from {cil.relative_to(work_dir).as_posix()}")
+
+    stats["selinux_genfscon_conflicts_removed"] = removed_entries
 
 
 def sync_erofs_configs(work_dir: Path, part: str) -> tuple[Path, Path]:
@@ -446,7 +507,7 @@ def sync_erofs_configs(work_dir: Path, part: str) -> tuple[Path, Path]:
 
         fc_raw = best_fc_fn(rel)
         if fc_raw not in fc_unescaped:
-            fc_pat = "/" + re.escape(fc_raw.lstrip("/"))
+            fc_pat = "/" + escape_fc_path(fc_raw.lstrip("/"))
             if fc_pat not in fc_exact:
                 if part == "system" and "/" not in rel:
                     ctx = "u:object_r:rootfs:s0"
@@ -487,6 +548,7 @@ def main() -> None:
         apply_debloat(args.work_dir, args.repo_dir / "config" / "debloat.txt", stats)
     patch_props(args.work_dir, stats, performance_build=args.performance_build)
     patch_kernel510_init_shims(args.work_dir, args.repo_dir, stats)
+    patch_selinux_genfscon_conflicts(args.work_dir, args.repo_dir, stats)
     patch_vintf_vndk31(args.work_dir, stats)
     patch_libutils_for_kernel510(args.work_dir, stats)
     patch_surfaceflinger_for_hwc23(args.work_dir, stats)
