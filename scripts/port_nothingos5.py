@@ -281,6 +281,18 @@ def patch_kernel510_init_shims(work_dir: Path, repo_dir: Path, stats: dict) -> N
         shutil.copy2(rc_src, init_dir / "init.x6833b_nothingos5.rc")
         patched_rcs.append("system/system/etc/init/init.x6833b_nothingos5.rc(added)")
 
+    # X6833B's stock /vendor/build.prop forces ro.zygote=zygote64_32, while 64-bit-only
+    # Nothing OS 5.0 (Pacman) only ships init.zygote64.rc (and drmserver.zygote64_32.rc points
+    # to nonexistent drmserver32). Mirror the 64-bit rc files to the zygote64_32 names so
+    # init.rc (`import /system/etc/init/hw/init.${ro.zygote}.rc`) starts 64-bit zygote cleanly!
+    hw_init_dir = init_dir / "hw"
+    for base_name in ("init", "drmserver"):
+        src_64 = hw_init_dir / f"{base_name}.zygote64.rc"
+        dst_64_32 = hw_init_dir / f"{base_name}.zygote64_32.rc"
+        if src_64.exists():
+            shutil.copy2(src_64, dst_64_32)
+            patched_rcs.append(f"system/system/etc/init/hw/{base_name}.zygote64_32.rc(from_zygote64)")
+
     log(f"Applied Linux 5.10 init shims: {patched_rcs}")
     stats["patched_init_rcs"] = patched_rcs
 

@@ -56,8 +56,15 @@ class NothingOS5PortTests(unittest.TestCase):
             "service netd1shot /system/bin/netd oneshot\n    reboot_on_failure reboot,netd1shot-fail\n",
             encoding="utf-8",
         )
+        hw_dir = self.work / "system" / "system" / "etc" / "init" / "hw"
+        hw_dir.mkdir(parents=True, exist_ok=True)
+        (hw_dir / "init.zygote64.rc").write_text("service zygote /system/bin/app_process64\n", encoding="utf-8")
+        (hw_dir / "drmserver.zygote64.rc").write_text("service drm /system/bin/drmserver64\n", encoding="utf-8")
+        (hw_dir / "drmserver.zygote64_32.rc").write_text("service drm /system/bin/drmserver32\n", encoding="utf-8")
         port.patch_kernel510_init_shims(self.work, REPO_DIR, stats)
         self.assertTrue((self.work / "system" / "system" / "etc" / "init" / "init.x6833b_nothingos5.rc").exists())
+        self.assertIn("app_process64", (hw_dir / "init.zygote64_32.rc").read_text())
+        self.assertIn("drmserver64", (hw_dir / "drmserver.zygote64_32.rc").read_text())
         bpf_txt = (self.work / "system" / "system" / "etc" / "init" / "netbpfload.rc").read_text()
         self.assertIn("setprop bpf.progs_loaded 1", bpf_txt)
         netd_txt = (self.work / "system" / "system" / "etc" / "init" / "netd.rc").read_text()
