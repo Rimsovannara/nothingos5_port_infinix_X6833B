@@ -46,6 +46,7 @@ on init
     setprop dalvik.vm.usap_pool_size_max 3
     setprop dalvik.vm.usap_pool_size_min 1
     setprop dalvik.vm.usap_refill_threshold 1
+    setprop dalvik.vm.dex2oat64.enabled true
     setprop dalvik.vm.dex2oat-threads 4
     setprop dalvik.vm.background-dex2oat-threads 2
     setprop dalvik.vm.boot-dex2oat-threads 4
@@ -141,6 +142,7 @@ on property:sys.x6833b.post_boot=1
     write /sys/kernel/fpsgo/fbt/thrm_temp_th 75
     write /sys/kernel/fpsgo/fstb/adopt_low_fps 0
     write /sys/kernel/fpsgo/fstb/margin_mode 2
+    setprop dalvik.vm.dex2oat64.enabled true
     setprop dalvik.vm.dex2oat-threads 4
     setprop dalvik.vm.background-dex2oat-threads 2
     setprop dalvik.vm.boot-dex2oat-threads 4

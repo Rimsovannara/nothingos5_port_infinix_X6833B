@@ -201,6 +201,7 @@ def patch_props(work_dir: Path, stats: dict, *, performance_build: bool = True) 
         "dalvik.vm.usap_pool_size_min": "1",
         "dalvik.vm.usap_refill_threshold": "1",
         "persist.device_config.runtime_native.usap_pool_enabled": "true",
+        "dalvik.vm.dex2oat64.enabled": "true",
         "dalvik.vm.dex2oat-threads": "4",
         "dalvik.vm.background-dex2oat-threads": "2",
         "dalvik.vm.boot-dex2oat-threads": "4",

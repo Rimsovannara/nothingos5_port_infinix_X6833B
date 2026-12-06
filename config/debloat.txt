@@ -28,3 +28,5 @@ system_ext/overlay/*Fod*
 system/system/app/*Uwb*
 system_ext/app/*Uwb*
 system_ext/priv-app/*Uwb*
+# IronSource/Aura bloatware whose privapp allowlist lives on Pacman's external aura partition
+system/system/noth/priv-app/NTAura
